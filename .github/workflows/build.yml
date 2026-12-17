@@ -24,6 +24,7 @@ jobs:
           New-Item -ItemType Directory build\app | Out-Null
           Copy-Item build\python\tools build\app\runtime -Recurse
           Copy-Item app.py, winframe.py, app.ico, ui build\app -Recurse
+          Set-Content build\app\version.txt $env:VERSION -NoNewline
           & build\app\runtime\python.exe -m pip install --disable-pip-version-check --no-warn-script-location -r requirements.txt
       - name: Make the installer
         shell: pwsh
@@ -36,11 +37,26 @@ jobs:
       - name: Install it and try it
         shell: pwsh
         run: |
-          $p = Start-Process dist\VideoDownloader-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER /LOG=install.log' -Wait -PassThru
+          $p = Start-Process dist\Kura-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER /LOG=install.log' -Wait -PassThru
           if ($p.ExitCode) { Get-Content install.log; exit 1 }
-          $app = "$env:LOCALAPPDATA\Programs\VideoDownloader"
+          $app = "$env:LOCALAPPDATA\Programs\Kura"
           & "$app\runtime\python.exe" -X utf8 tests\windows_check.py $app "$pwd\check"
           if ($LASTEXITCODE) { exit 1 }
+          & "$app\runtime\python.exe" -X utf8 tests\update_check.py $app dist\Kura-Setup.exe
+          if ($LASTEXITCODE) { exit 1 }
+          $found = $null
+          foreach ($i in 1..90) {
+            Start-Sleep 2
+            $found = Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object CommandLine -like '*Kura*app.py*'
+            if ($found) { break }
+          }
+          if (!$found) { Write-Host 'FAIL app reopens after updating'; exit 1 }
+          $version = Get-Content "$app\version.txt"
+          if ($version -ne $env:VERSION) { Write-Host "FAIL updated version is $version"; exit 1 }
+          if (!(Test-Path "$app\data\keepme.txt")) { Write-Host 'FAIL settings kept'; exit 1 }
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Kura.lnk")) { Write-Host 'FAIL start menu'; exit 1 }
+          Write-Host 'PASS update installs, keeps settings and reopens'
+          $found | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
       - name: Keep screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -52,4 +68,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$env:VERSION" dist\VideoDownloader-Setup.exe --title "Video Downloader $env:VERSION" --notes "Download VideoDownloader-Setup.exe and open it." --target $env:GITHUB_SHA
+        run: gh release create "v$env:VERSION" dist\Kura-Setup.exe --title "Kura $env:VERSION" --notes "Download Kura-Setup.exe and open it." --target $env:GITHUB_SHA

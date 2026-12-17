@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Video Downloader</title>
+<title>Kura</title>
 <style>
 @font-face { font-family: Figtree; src: url(figtree.woff2) format("woff2"); font-weight: 300 900; }
 :root {
@@ -21,13 +21,15 @@ button { cursor: pointer; border: 0; background: none; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 header { flex: none; height: 60px; background: var(--bar); display: flex; align-items: stretch; padding-left: 28px; }
-.name { align-self: center; font-weight: 800; font-size: 19px; margin-right: 28px; white-space: nowrap; }
+.name { align-self: center; display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; letter-spacing: -.01em; margin-right: 28px; }
+.name svg { width: 22px; height: 22px; stroke: none; }
 nav { display: flex; }
 nav button { padding: 0 18px; color: var(--soft); }
 nav button:hover { background: #151619; color: #fff; }
 nav button[aria-pressed=true] { color: #fff; font-weight: 600; box-shadow: inset 0 -3px var(--accent); }
 .tools { margin-left: auto; display: flex; }
 .tools button { padding: 0 14px; color: var(--soft); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tools #update { color: var(--accent); font-weight: 700; } .tools #update span { display: inline; }
 .tools button:hover { background: #151619; color: #fff; }
 svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
@@ -112,7 +114,7 @@ select { height: 44px; border-radius: 22px; background: #17181b; border: 0; padd
 </head>
 <body>
 <header>
-  <div class="name">Video Downloader</div>
+  <div class="name"><svg viewBox="50 48 156 160" aria-hidden="true"><path fill="#fff" d="M50 48H90V208H50Z"/><path fill="#ff640a" d="M102 128L158 48H206L150 128L206 208H158Z"/></svg>Kura</div>
   <nav id="sites" aria-label="Site">
     <button data-site="youtube">YouTube</button>
     <button data-site="twitch">Twitch</button>
@@ -120,6 +122,7 @@ select { height: 44px; border-radius: 22px; background: #17181b; border: 0; padd
     <button data-site="instagram">Instagram</button>
   </nav>
   <div class="tools">
+    <button id="update" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>Update</span></button>
     <button id="bgReset" title="Use the original background" hidden>
       <svg viewBox="0 0 24 24"><path d="M4 5v5h5M4.5 10a8 8 0 1 1-.4 4"/></svg><span>Reset</span></button>
     <button id="bgPick" title="Choose your own background">
@@ -294,6 +297,11 @@ async function refresh() {
 function setBackground(data) { $("bg").hidden = !data; $("bgReset").hidden = !data; if (data) $("bg").src = data; else $("bg").removeAttribute("src"); }
 $("bgPick").onclick = async () => { try { const d = await api.choose_background(); if (d) setBackground(d); } catch { fail("That picture couldn't be used. Try another one."); } };
 $("bgReset").onclick = async () => { await api.reset_background(); setBackground(null); };
+$("update").onclick = async () => {
+  const b = $("update"), t = b.querySelector("span"); b.disabled = true; t.textContent = "Updating…"; fail();
+  try { const r = await api.install_update(); if (r?.error) fail(r.error); } catch { fail("The update didn't work. Try again later."); }
+  b.disabled = false; t.textContent = "Update";
+};
 $("open").onclick = () => api.open_folder();
 $("change").onclick = async () => { $("folder").textContent = await api.choose_folder(); };
 
@@ -340,6 +348,7 @@ async function start() {
   api = window.pywebview.api;
   const s = await api.get_settings();
   $("folder").textContent = s.folder; setBackground(s.background); if (s.buttons) ownFrame();
+  api.check_update().then(yes => { $("update").hidden = !yes; }).catch(() => {});
   setInterval(() => refresh().catch(() => {}), 500);
 }
 if (window.pywebview?.api?.get_settings) start(); else window.addEventListener("pywebviewready", start);

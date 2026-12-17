@@ -1,5 +1,6 @@
-"""Video Downloader - a small desktop window for yt-dlp."""
+"""Kura - a small desktop window for yt-dlp."""
 import base64
+import hashlib
 import json
 import mimetypes
 import os
@@ -31,6 +32,9 @@ SITES = {
 }
 FULL_FETCH_LIMIT = 30 * 60  # clips from videos shorter than this: grab it all fast, then cut
 MIN_SIZE = (900, 640)
+REPO = "Feralki/video-downloader"
+LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
+SETUP_PREFIX = f"https://github.com/{REPO}/releases/download/"
 QUALITIES = {"best", "1080", "720", "480"}
 
 
@@ -102,6 +106,30 @@ def update_tools():
             stamp.touch()
     except (OSError, subprocess.TimeoutExpired):
         pass  # offline: carry on with the version already here
+
+
+def version_numbers(text):
+    return tuple(int(n) for n in re.findall(r"\d+", text))
+
+
+def find_update():
+    """Return the newest release if it is newer than this one, else None."""
+    current = HERE / "version.txt"
+    if not (INSTALLED and current.exists()):
+        return None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(
+                LATEST_URL, headers={"User-Agent": "Kura"}), timeout=10) as r:
+            release = json.load(r)
+        if version_numbers(release["tag_name"]) <= version_numbers(current.read_text("utf-8")):
+            return None
+        asset = next(a for a in release["assets"] if a["name"] == "Kura-Setup.exe")
+        url, digest = asset["browser_download_url"], asset["digest"]
+        if url.startswith(SETUP_PREFIX) and digest.startswith("sha256:"):
+            return {"url": url, "sha256": digest[7:]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        pass
+    return None
 
 
 def child_env():
@@ -201,6 +229,7 @@ class Api:
         shutil.rmtree(DATA / "working", ignore_errors=True)
         self._window = None
         self._frame = None
+        self._update = None
         self._jobs = {}
         self._procs = {}
         self._lock = threading.Lock()
@@ -211,6 +240,33 @@ class Api:
             self._settings.update(json.loads(SETTINGS.read_text("utf-8")))
         except (OSError, ValueError):
             pass
+
+    def check_update(self):
+        self._update = find_update()
+        return bool(self._update)
+
+    def install_update(self):
+        """Download the new version, check it arrived intact, then swap over to it."""
+        if not self._update:
+            return {"error": "There's no update right now."}
+        if any(j["state"] in ("waiting", "running") for j in self.jobs()):
+            return {"error": "Wait for your downloads to finish, then update."}
+        setup = DATA / "Kura-Setup.exe"
+        try:
+            digest = hashlib.sha256()
+            request = urllib.request.Request(self._update["url"], headers={"User-Agent": "Kura"})
+            with urllib.request.urlopen(request, timeout=30) as r, open(setup, "wb") as f:
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+                    digest.update(chunk)
+        except OSError:
+            return {"error": "The update didn't download. Try again later."}
+        if digest.hexdigest() != self._update["sha256"]:
+            setup.unlink()
+            return {"error": "The update was damaged, so it wasn't installed. Try again later."}
+        subprocess.Popen([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/RELAUNCH=1"])
+        self._window.destroy()
+        return {}
 
     def _prepare(self):
         try:
@@ -488,11 +544,12 @@ def main():
     import webview
     if WINDOWS:
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Feralki.VideoDownloader")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Feralki.Kura")
+        ctypes.windll.kernel32.CreateMutexW(None, False, "KuraIsOpen")  # the installer waits for this
     api = Api()
     threading.Thread(target=api._prepare, daemon=True).start()
     window = webview.create_window(
-        "Video Downloader", str(HERE / "ui" / "index.html"), js_api=api,
+        "Kura", str(HERE / "ui" / "index.html"), js_api=api,
         width=1280, height=820, min_size=MIN_SIZE, background_color="#000000",
         frameless=WINDOWS, easy_drag=False)
     api._window = window
@@ -514,5 +571,5 @@ if __name__ == "__main__":
         if WINDOWS:
             import ctypes
             ctypes.windll.user32.MessageBoxW(
-                0, "The app couldn't start. Details are in data\\error.log", "Video Downloader", 0x10)
+                0, "The app couldn't start. Details are in data\\error.log", "Kura", 0x10)
         raise

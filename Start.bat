@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Video Downloader
+title Kura
 cd /d "%~dp0"
 
 if not exist "app.py" (

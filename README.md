@@ -1,8 +1,8 @@
-# Video Downloader
+# Kura
 
 A desktop app for saving videos from YouTube, Twitch, TikTok and Instagram as MP4 or MP3, whole or just a part. It uses yt-dlp.
 
-**Install:** download `VideoDownloader-Setup.exe` from the newest release and open it.
+**Install:** download `Kura-Setup.exe` from the newest release and open it.
 
 Every push to `main` builds the installer on Windows, installs it, tests it, and publishes a release.
 
