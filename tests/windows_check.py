@@ -3,9 +3,9 @@
 Run with the installed Python: runtime\\python.exe windows_check.py <install folder> <output folder>
 """
 import ctypes
-import functools
 import http.server
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -71,9 +71,11 @@ def use_app(window, api):
     mouse_drag((l + r) // 2 + 100, t + 25, -60, 20)
     moved = frame._rect()
     check("drag moves it", moved == (l - 60, t + 20, r - 60, b + 20), f"{(l, t, r, b)} -> {moved}")
-    l, t, r, b = moved
-    mouse_drag(r - 4, b - 4, -80, -50)
-    check("corner resizes it", frame._rect() == (l, t, r - 80, b - 50), str(frame._rect()))
+    frame._place((30, 20, 1000, 700))  # the test screen is small, so keep the corner on it
+    time.sleep(0.5)
+    l, t, r, b = frame._rect()
+    mouse_drag(r - 4, b - 4, -40, -30)
+    check("corner resizes it", frame._rect() == (l, t, r - 40, b - 30), str(frame._rect()))
     before = frame._rect()
     js("document.getElementById('wMax').click()")
     time.sleep(1)
@@ -90,13 +92,33 @@ def use_app(window, api):
     web = out / "web"
     web.mkdir(exist_ok=True)
     subprocess.run([app.ffmpeg_path(), "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=30",
-                    "-f", "lavfi", "-i", "sine=d=30", "-c:v", "libx264", "-c:a", "aac",
+                    "-f", "lavfi", "-i", "sine=d=30", "-c:v", "libx264", "-c:a", "aac", "-movflags", "+faststart",
                     str(web / "demo.mp4")], check=True)
 
-    class Quiet(http.server.SimpleHTTPRequestHandler):
+    class Quiet(http.server.BaseHTTPRequestHandler):
+        """A file server that can send part of a file, like real video sites do."""
         def log_message(self, *args):
             pass
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(web)))
+
+        def do_GET(self):
+            data = (web / "demo.mp4").read_bytes()
+            first, last, size = 0, len(data) - 1, len(data)
+            if asked := re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")):
+                first = int(asked[1])
+                last = min(int(asked[2] or last), last)
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+            else:
+                self.send_response(200)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Content-Length", str(last - first + 1))
+            self.end_headers()
+            try:
+                self.wfile.write(data[first:last + 1])
+            except ConnectionError:
+                pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     app.SITES["youtube"] += ("127.0.0.1",)
     api._settings["folder"] = str(out / "saved")
