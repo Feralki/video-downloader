@@ -29,6 +29,7 @@ SITES = {
     "twitch": ("twitch.tv",),
     "tiktok": ("tiktok.com",),
     "instagram": ("instagram.com",),
+    "x": ("x.com", "twitter.com"),
 }
 FULL_FETCH_LIMIT = 30 * 60  # clips from videos shorter than this: grab it all fast, then cut
 MIN_SIZE = (900, 640)
@@ -340,7 +341,7 @@ class Api:
         url = (url or "").strip()
         site = site_of(url)
         if not site:
-            return {"error": "Paste a YouTube, Twitch, TikTok or Instagram link."}
+            return {"error": "Paste a YouTube, Twitch, TikTok, Instagram or X link."}
         self._ready.wait(200)
         try:
             run = subprocess.run(base_command() + ["-J", "--", url],
@@ -367,7 +368,7 @@ class Api:
     def download(self, req):
         url = (req.get("url") or "").strip()
         if not site_of(url):
-            return {"error": "That link isn't from one of the four sites."}
+            return {"error": "That link isn't from one of the five sites."}
         kind = "mp3" if req.get("kind") == "mp3" else "mp4"
         quality = req.get("quality") if req.get("quality") in QUALITIES else "best"
         clip = None

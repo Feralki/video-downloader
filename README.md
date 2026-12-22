@@ -1,6 +1,6 @@
 # Kura
 
-A desktop app for saving videos from YouTube, Twitch, TikTok and Instagram as MP4 or MP3, whole or just a part. It uses yt-dlp.
+A desktop app for saving videos from YouTube, Twitch, TikTok, Instagram and X as MP4 or MP3, whole or just a part. It uses yt-dlp.
 
 **Install:** download `Kura-Setup.exe` from the newest release and open it.
 

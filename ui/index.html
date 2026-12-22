@@ -120,6 +120,7 @@ select { height: 44px; border-radius: 22px; background: #17181b; border: 0; padd
     <button data-site="twitch">Twitch</button>
     <button data-site="tiktok">TikTok</button>
     <button data-site="instagram">Instagram</button>
+    <button data-site="x">X</button>
   </nav>
   <div class="tools">
     <button id="update" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>Update</span></button>
@@ -189,6 +190,7 @@ const SITES = {
   twitch:    { name: "Twitch",    hint: "https://www.twitch.tv/videos/...",    hosts: ["twitch.tv"], lead: "Clips and past streams." },
   tiktok:    { name: "TikTok",    hint: "https://www.tiktok.com/@name/video/...", hosts: ["tiktok.com"], lead: "Any public TikTok." },
   instagram: { name: "Instagram", hint: "https://www.instagram.com/reel/...",  hosts: ["instagram.com"], lead: "Public Reels and video posts." },
+  x:         { name: "X",         hint: "https://x.com/name/status/...",       hosts: ["x.com", "twitter.com"], lead: "Videos and GIFs from public posts." },
 };
 let site = "youtube", video = null, kind = "mp4", part = "all", from = 0, to = 0, api, polling = false;
 
@@ -232,7 +234,7 @@ $("url").oninput = () => { const s = siteOf($("url").value); if (s && s !== site
 $("form").onsubmit = async e => {
   e.preventDefault();
   const url = $("url").value.trim();
-  if (!siteOf(url)) return fail("Paste a full YouTube, Twitch, TikTok or Instagram link, starting with https://");
+  if (!siteOf(url)) return fail("Paste a full YouTube, Twitch, TikTok, Instagram or X link, starting with https://");
   clearVideo(); $("find").disabled = $("url").disabled = true; $("find").textContent = "Finding…";
   try {
     const r = await api.lookup(url);
