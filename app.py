@@ -36,6 +36,7 @@ MIN_SIZE = (900, 640)
 REPO = "Feralki/video-downloader"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 SETUP_PREFIX = f"https://github.com/{REPO}/releases/download/"
+X_WAYS = ("graphql", "syndication")  # X blocks the first one without a login, so try the second
 QUALITIES = {"best", "1080", "720", "480"}
 
 
@@ -343,22 +344,30 @@ class Api:
         if not site:
             return {"error": "Paste a YouTube, Twitch, TikTok, Instagram or X link."}
         self._ready.wait(200)
-        try:
-            run = subprocess.run(base_command() + ["-J", "--", url],
-                                 capture_output=True, timeout=120, env=child_env(),
-                                 stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
-        except subprocess.TimeoutExpired:
-            return {"error": "The site took too long to answer. Try again."}
-        try:
-            info = json.loads(run.stdout)
-            while info.get("_type") == "playlist":
-                info = info["entries"][0]
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            return {"error": friendly_error(run.stderr.decode("utf-8", "replace"))}
+        for way in X_WAYS if site == "x" else (None,):
+            extra = ["--extractor-args", f"twitter:api={way}"] if way else []
+            try:
+                run = subprocess.run(base_command() + extra + ["-J", "--", url],
+                                     capture_output=True, timeout=120, env=child_env(),
+                                     stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            except subprocess.TimeoutExpired:
+                return {"error": "The site took too long to answer. Try again."}
+            try:
+                info = json.loads(run.stdout)
+                while info.get("_type") == "playlist":
+                    info = info["entries"][0]
+                break
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+                info = None
+        if info is None:
+            text = run.stderr.decode("utf-8", "replace")
+            if site == "x" and ("403" in text or "forbidden" in text.lower()):
+                return {"error": "X wouldn't let Kura see this post. It may be private, marked sensitive or deleted."}
+            return {"error": friendly_error(text)}
         if info.get("is_live"):
             return {"error": "That's live right now. Try again when the stream has ended."}
         return {
-            "url": url, "site": site,
+            "url": url, "site": site, "way": way,
             "title": info.get("title") or "Untitled",
             "by": info.get("uploader") or info.get("channel") or "",
             "duration": info.get("duration"),
@@ -381,10 +390,11 @@ class Api:
             whole = bool(clip) and 0 < float(req.get("duration") or 0) <= FULL_FETCH_LIMIT
         except (TypeError, ValueError):
             whole = False
+        way = req.get("way") if req.get("way") in X_WAYS else None
         job_id = uuid.uuid4().hex
         self._jobs[job_id] = {
             "id": job_id, "title": str(req.get("title") or "Video"), "kind": kind,
-            "clip": clip, "cut_after": whole, "state": "waiting", "percent": 0, "note": "Waiting",
+            "clip": clip, "cut_after": whole, "way": way, "state": "waiting", "percent": 0, "note": "Waiting",
         }
         threading.Thread(target=self._run, args=(job_id, url, quality), daemon=True).start()
         return {"id": job_id}
@@ -417,6 +427,7 @@ class Api:
             "download:@@%(progress.downloaded_bytes)s|%(progress.total_bytes)s"
             "|%(progress.total_bytes_estimate)s|%(progress._speed_str)s|%(progress._eta_str)s",
             "--concurrent-fragments", "8",
+            *(["--extractor-args", f"twitter:api={job['way']}"] if job.get("way") else []),
             "-P", str(DATA / "working" / job["id"]), "-o", name,
         ]
         if job["kind"] == "mp3":

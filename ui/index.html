@@ -267,7 +267,7 @@ for (const id of ["tStart", "tEnd"]) { $(id).oninput = () => fail(); $(id).oncha
 
 $("download").onclick = async () => {
   fail();
-  const r = await api.download({ url: video.url, title: video.title, kind, quality: $("quality").value, duration: video.duration, clip: part === "clip" && video.duration ? [from, to] : null });
+  const r = await api.download({ url: video.url, way: video.way, title: video.title, kind, quality: $("quality").value, duration: video.duration, clip: part === "clip" && video.duration ? [from, to] : null });
   if (r.error) return fail(r.error);
   await refresh(); $("jobs").scrollIntoView({ behavior: "smooth", block: "end" });
 };
